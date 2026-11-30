@@ -1,65 +1,62 @@
+from typing import Optional
+
 from pydantic import BaseModel, Field
+
 
 class HealthResponse(BaseModel):
     status: str
     version: str
 
 
-class DatasetInfo(BaseModel):
-    # TODO: id (int), filename (str), rows (int),
-    # columns (int), column_names (list[str])
-    id: int
-    filename: str
-    rows: int
-    columns: int
-    column_names: list[str]
-
-class MovieUploadInfo(BaseModel):
-    filename: str
-    rows: int
-    columns: int
-    column_names: list[str]
+class StockRecord(BaseModel):
+    ticker: str
+    name: Optional[str] = None
+    sector: Optional[str] = None
+    sub_industry: Optional[str] = None
+    market_cap: Optional[float] = None
+    price: Optional[float] = None
+    trailing_pe: Optional[float] = None
+    forward_pe: Optional[float] = None
+    trailing_eps: Optional[float] = None
 
 
-class MovieDataResponse(BaseModel):
-    data: list[dict]
+class PriceRecord(BaseModel):
+    ticker: str
+    date: str
+    close: float
+    volume: int
+
+
+class StockListResponse(BaseModel):
+    data: list[StockRecord]
     total_rows: int
 
 
-class MovieProcessingReport(BaseModel):
-    validation_rows_removed: int
-    cleaning_report: dict
-
-class ValidationSettings(BaseModel):
-    required_columns: list[str] = Field(default_factory=list)
-    numeric_columns: list[str] = Field(default_factory=list)
+class PriceListResponse(BaseModel):
+    data: list[PriceRecord]
+    total_rows: int
 
 
-class MissingSettings(BaseModel):
-    enabled: bool = True
-    axis: str = "rows"
+class SectorCount(BaseModel):
+    sector: str
+    stocks: int
 
 
-class OutlierSettings(BaseModel):
-    enabled: bool = False
-    columns: list[str] = Field(default_factory=list)
-    method: str = "iqr"
-    threshold: float = 1.5
-
-
-class ProcessingSettings(BaseModel):
-    remove_duplicates: bool = True
-    missing: MissingSettings = Field(default_factory=MissingSettings)
-    outliers: OutlierSettings = Field(default_factory=OutlierSettings)
-
-
-class ProcessConfig(BaseModel):
-    validation: ValidationSettings = Field(default_factory=ValidationSettings)
-    processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
-
-
-class ProcessingReport(BaseModel):
-    id: int
-    validation_rows_removed: int
+class UploadReport(BaseModel):
+    filename: str
+    rows_stored: int
     cleaning_report: dict[str, int]
 
+
+class RefreshRequest(BaseModel):
+    tickers: Optional[list[str]] = Field(
+        default=None, description="Tickers to pull. Omit to pull the full S&P 500.")
+    period: str = Field(default="1y", description="Yahoo history period: 1mo, 6mo, 1y, 5y...")
+
+
+class RefreshReport(BaseModel):
+    tickers_requested: int
+    stocks_stored: int
+    prices_stored: int
+    fundamentals_report: dict[str, int]
+    prices_report: dict[str, int]

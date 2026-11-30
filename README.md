@@ -1,6 +1,6 @@
 # Project DS3500: S&P 500 Stock Analysis API
 
-> **Status:** In progress. This repo started as the MP3 Movie API. We are repurposing it to analyze S&P 500 stocks. The code still serves the movie dataset; the features below are what we are building next.
+> **Status:** In progress. This repo started as the MP3 Movie API. The data layer is now repurposed for S&P 500 stocks (fetch, clean, store, serve). The four analysis features below are built on top of it next.
 
 ## Goal
 
@@ -31,12 +31,51 @@ All four features share the same base:
 | `data_pipeline/` | Validates and cleans movie CSVs | Validates and cleans stock data (missing prices, bad tickers, outliers) |
 | `tests/` | Movie API tests | Tests for each feature |
 
-## Run the API
+## The data
+
+Two SQLite tables in `data/stocks.db` (gitignored):
+
+| Table | Key | Columns | Source |
+|---|---|---|---|
+| `stocks` | `ticker` | name, sector, sub_industry, market_cap, price, trailing_pe, forward_pe, trailing_eps | Ticker list + GICS sectors from Wikipedia's S&P 500 page; numbers from Yahoo `.info` |
+| `prices` | `ticker`, `date` | close (split/dividend adjusted), volume | Yahoo daily history |
+
+Tickers use Yahoo's format (`BRK-B`, not `BRK.B`); every endpoint accepts either.
+
+Cleaning (`data_pipeline/stock_cleaning.py`), each step counted in the returned report:
+
+- **Bad tickers:** trimmed, uppercased, `.` → `-`; anything that isn't a ticker is dropped.
+- **Non-numeric values / duplicates:** rows dropped (duplicate prices keyed on ticker + date).
+- **P/E:** zero, negative, or > 1000 becomes missing. The stock stays (unprofitable companies like Intel have no meaningful P/E).
+- **Missing prices:** gaps of up to 3 trading days are forward-filled per ticker; longer gaps are dropped, not invented.
+- **Outliers:** a one-day spike (> 50% move that reverses the next day) is a bad tick and removed. A real crash that stays down is kept.
+
+## Get the data
 
 ```bash
 pip install -r requirements.txt
+python pipeline.py                      # full S&P 500, 1y of prices (~4 min)
+python pipeline.py -t AAPL MSFT -p 6mo  # just a few tickers
+python pipeline.py -o output/           # also write stocks.csv / prices.csv
+```
+
+## Run the API
+
+```bash
 python -m uvicorn main:app --reload
 ```
+
+| Endpoint | What it does |
+|---|---|
+| `GET /health` | status + version |
+| `POST /stocks/refresh` | pull from Yahoo, clean, store. Body: `{"tickers": ["AAPL"], "period": "1y"}` (omit `tickers` for the full index) |
+| `POST /upload/stocks`, `POST /upload/prices` | clean and store a CSV instead (same columns as the tables) |
+| `GET /stocks?sector=Energy` | fundamentals, optionally one sector |
+| `GET /stocks/{ticker}` | one stock (404 if unknown) |
+| `GET /sectors` | sectors and stock counts |
+| `GET /prices?tickers=AAPL&tickers=MSFT&start=2026-01-01&end=2026-06-30` | daily prices |
+
+Read responses are cached in FakeRedis for 5 minutes; any refresh or upload clears the cache.
 
 Then open http://127.0.0.1:8000/docs.
 
@@ -45,3 +84,5 @@ Then open http://127.0.0.1:8000/docs.
 ```bash
 python -m pytest tests -v
 ```
+
+Tests never call Yahoo. They use `fixtures/sample_stocks.csv` and `fixtures/sample_prices.csv`, real Yahoo data for 12 stocks across 6 sectors recorded on 2026-11-30, and inject dirty rows on top.

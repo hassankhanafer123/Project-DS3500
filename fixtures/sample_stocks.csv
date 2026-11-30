@@ -1,0 +1,13 @@
+ticker,name,sector,sub_industry,market_cap,price,trailing_pe,forward_pe,trailing_eps
+AAPL,Apple Inc.,Information Technology,"Technology Hardware, Storage & Peripherals",5144392499200.0,354.0,39.11602,33.482365,9.05
+AMZN,Amazon,Consumer Discretionary,Broadline Retail,2797791084544.0,258.74,20.916733,23.680954,12.37
+BRK-B,Berkshire Hathaway,Financials,Multi-Sector Holdings,1219729031168.0,574.12,16.027918,25.16236,35.82
+CVX,Chevron Corporation,Energy,Integrated Oil & Gas,413646258176.0,211.99,15.564611,12.868461,13.62
+INTC,Intel,Information Technology,Semiconductors,314648002560.0,59.2,,33.10425,-2.48
+JNJ,Johnson & Johnson,Health Care,Pharmaceuticals,652284788736.0,270.96,40.868774,23.341555,6.63
+JPM,JPMorgan Chase,Financials,Diversified Banks,855929520128.0,322.31,13.25833,12.6034975,24.31
+MSFT,Microsoft,Information Technology,Systems Software,3618042019840.0,487.2,25.427977,20.109123,19.16
+NVDA,Nvidia,Information Technology,Semiconductors,3683624943616.0,152.55,16.263327,9.186837,9.38
+PFE,Pfizer,Health Care,Pharmaceuticals,162958819328.0,28.59,40.842857,9.67814,0.7
+TSLA,"Tesla, Inc.",Consumer Discretionary,Automobile Manufacturers,1635374596096.0,413.73,454.64835,191.61087,0.91
+XOM,ExxonMobil,Energy,Integrated Oil & Gas,658794414080.0,161.5,16.395939,12.935274,9.85

@@ -1,76 +1,117 @@
 import pandas as pd
 import pytest
 
-from src import MovieStorage
 import main
+from src import StockStorage
 
 
-def test_movies_persist(client, test_storage, uploaded_movies):
-    other = MovieStorage(test_storage.db_path)
+def test_uploads_persist_in_sqlite(test_storage, uploaded):
+    assert uploaded["stocks"]["rows_stored"] == 12
+    assert uploaded["prices"]["rows_stored"] == 240
 
-    df = other.get()
-    assert other.count_movies() == 20
-    assert len(df) == 20
-    assert list(df.columns) == ["title", "release_year", "rating", "genre"]
-
-    expected_titles = pd.read_csv("fixtures/sample_movies.csv")["title"].tolist()
-    assert df["title"].tolist() == expected_titles
-
-    storage_ids = [row["id"] for row in other.select_columns(["title"], limit=100)]
-    response = client.get("/movies", params={"limit": 100})
-    assert response.status_code == 200
-    api_ids = [row["id"] for row in response.json()["data"]]
-
-    assert storage_ids == list(range(1, 21))
-    assert api_ids == list(range(1, 21))
+    other = StockStorage(test_storage.db_path)
+    assert other.count_stocks() == 12
+    assert other.count_prices() == 240
+    assert other.get_stocks()["ticker"].tolist() == sorted(
+        pd.read_csv("fixtures/sample_stocks.csv")["ticker"])
 
 
-def test_cache_and_processing(client, uploaded_movies, processing_body):
-    # 1. First requests miss the cache and get stored in it
-    for limit in (100, 1):
-        response = client.get("/movies", params={"limit": limit})
-        assert response.status_code == 200
-        assert main.cache.get(limit) == response.json()
+def test_upload_is_idempotent(test_storage, uploaded, upload):
 
-    # 2. Repeat limit=100: same response, now served from the cache
-    first = main.cache.get(100)
-    response = client.get("/movies", params={"limit": 100})
-    assert response.status_code == 200
-    assert response.json() == first
+    upload("/upload/prices", "sample_prices.csv")
+    assert test_storage.count_prices() == 240
 
-    # 3. Process: 20 -> 16 rows, cache cleared
-    response = client.post("/movies/process", json=processing_body)
-    assert response.status_code == 200
-    report = response.json()
-    assert report["validation_rows_removed"] == 0
-    assert report["cleaning_report"]["rows_before"] == 20
-    assert report["cleaning_report"]["rows_after"] == 16
-    assert main.cache.get(100) is None
-    assert main.cache.get(1) is None
 
-    # 4. Retrieve again: fresh data from SQLite, then cached
-    response = client.get("/movies", params={"limit": 100})
+def test_get_stocks_filters_by_sector(client, uploaded):
+    response = client.get("/stocks", params={"sector": "Information Technology"})
     assert response.status_code == 200
     body = response.json()
-    assert body["total_rows"] == 16
-    assert [row["title"] for row in body["data"]] == [f"Movie {c}" for c in "ABCDEFGHIJKLMNOP"]
-    assert [row["id"] for row in body["data"]] == list(range(1, 17))
-    assert main.cache.get(100) == body
+    assert [s["ticker"] for s in body["data"]] == ["AAPL", "INTC", "MSFT", "NVDA"]
+    assert body["total_rows"] == 12
 
 
-def test_cache_hit_skips_database(client, uploaded_movies, monkeypatch):
-    # 1. Populate the cache
-    first = client.get("/movies", params={"limit": 100})
+def test_get_one_stock_accepts_index_style_ticker(client, uploaded):
+    response = client.get("/stocks/brk.b")
+    assert response.status_code == 200
+    assert response.json()["sector"] == "Financials"
+    assert client.get("/stocks/INTC").json()["trailing_pe"] is None
+    assert client.get("/stocks/NOPE").status_code == 404
+
+
+def test_sectors(client, uploaded):
+    sectors = {s["sector"]: s["stocks"] for s in client.get("/sectors").json()}
+    assert sectors["Information Technology"] == 4
+    assert sum(sectors.values()) == 12
+
+
+def test_prices_filter_by_ticker_and_date(client, uploaded):
+    response = client.get("/prices", params={
+        "tickers": ["AAPL", "MSFT"], "start": "2026-11-10", "end": "2026-11-20"})
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    assert {r["ticker"] for r in rows} == {"AAPL", "MSFT"}
+    assert all("2026-11-10" <= r["date"] <= "2026-11-20" for r in rows)
+    assert len(rows) == 2 * 9  # 9 trading days in that range
+    bad = client.get("/prices", params={"start": "2026-11-20", "end": "2026-11-10"})
+    assert bad.status_code == 400
+
+
+def test_cache_hit_skips_database(client, uploaded, monkeypatch):
+    first = client.get("/stocks", params={"sector": "Energy"})
     assert first.status_code == 200
 
-    # 2. Make any database call fail the test
     def fail(*args, **kwargs):
         pytest.fail("Database was called on a cache hit")
 
-    monkeypatch.setattr(main.storage, "select_columns", fail)
-    monkeypatch.setattr(main.storage, "count_movies", fail)
-
-    # 3. Same request must be answered from the cache
-    second = client.get("/movies", params={"limit": 100})
-    assert second.status_code == 200
+    monkeypatch.setattr(main.storage, "get_stocks", fail)
+    monkeypatch.setattr(main.storage, "count_stocks", fail)
+    second = client.get("/stocks", params={"sector": "Energy"})
     assert second.json() == first.json()
+
+
+def test_upload_invalidates_cache(client, uploaded, upload):
+    client.get("/stocks")
+    key = main.cache.make_key("stocks", sector=None, limit=600)
+    assert main.cache.get(key) is not None
+
+    upload("/upload/stocks", "sample_stocks.csv")
+    assert main.cache.get(key) is None
+
+
+def test_bad_uploads_are_rejected(client):
+    not_csv = client.post("/upload/stocks", files={"file": ("x.txt", b"a,b", "text/plain")})
+    assert not_csv.status_code == 400
+    wrong = client.post("/upload/prices",
+                        files={"file": ("p.csv", b"title,rating\nA,1\n", "text/csv")})
+    assert wrong.status_code == 400
+    assert "missing columns" in wrong.json()["detail"]
+
+
+def test_refresh_fetches_cleans_and_stores(client, test_storage, stocks_df, prices_df, monkeypatch):
+    """Yahoo is replaced by the recorded fixtures; one dirty row is injected per table."""
+    constituents = stocks_df[["ticker", "name", "sector", "sub_industry"]]
+    calls = {}
+
+    def fake_fundamentals(tickers, constituents=None):
+        calls["fundamentals"] = list(tickers)
+        return pd.concat([stocks_df, stocks_df.iloc[[0]]], ignore_index=True)
+
+    def fake_prices(tickers, period):
+        calls["period"] = period
+        return pd.concat([prices_df, prices_df.iloc[[0]]], ignore_index=True)
+
+    monkeypatch.setattr(main, "get_sp500_constituents", lambda: constituents)
+    monkeypatch.setattr(main, "fetch_fundamentals", fake_fundamentals)
+    monkeypatch.setattr(main, "fetch_prices", fake_prices)
+
+    response = client.post("/stocks/refresh", json={"period": "1mo"})
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["tickers_requested"] == 12
+    assert report["stocks_stored"] == 12
+    assert report["prices_stored"] == 240
+    assert report["fundamentals_report"]["duplicates_removed"] == 1
+    assert report["prices_report"]["duplicates_removed"] == 1
+    assert calls["period"] == "1mo"
+    assert "BRK-B" in calls["fundamentals"]
+    assert test_storage.count_prices() == 240

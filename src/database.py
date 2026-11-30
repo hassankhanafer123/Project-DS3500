@@ -11,18 +11,31 @@ def get_connection(db_path):
 
 
 def initialize_database(db_path):
-    """Create the movie table if it does not exist."""
+    """Create the stocks and prices tables if they do not exist."""
     connection = get_connection(db_path)
     try:
-        connection.execute(
+        connection.executescript(
             """
-            CREATE TABLE IF NOT EXISTS movies (
-                id INTEGER PRIMARY KEY,
-                title TEXT,
-                release_year INTEGER,
-                rating REAL,
-                genre TEXT
-            )
+            CREATE TABLE IF NOT EXISTS stocks (
+                ticker TEXT PRIMARY KEY,
+                name TEXT,
+                sector TEXT,
+                sub_industry TEXT,
+                market_cap REAL,
+                price REAL,
+                trailing_pe REAL,
+                forward_pe REAL,
+                trailing_eps REAL
+            );
+            CREATE TABLE IF NOT EXISTS prices (
+                ticker TEXT NOT NULL,
+                date TEXT NOT NULL,
+                close REAL NOT NULL,
+                volume INTEGER,
+                PRIMARY KEY (ticker, date)
+            );
+            CREATE INDEX IF NOT EXISTS idx_stocks_sector ON stocks (sector);
+            CREATE INDEX IF NOT EXISTS idx_prices_date ON prices (date);
             """
         )
         connection.commit()

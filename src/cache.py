@@ -6,16 +6,20 @@ import fakeredis
 logger = logging.getLogger(__name__)
 
 
-class MovieCache:
-    def __init__(self):
+class StockCache:
+    """Caches API responses and analysis results so repeat requests skip SQLite/Yahoo."""
+
+    def __init__(self, ttl=300):
         self.client = fakeredis.FakeRedis(decode_responses=True)
+        self.ttl = ttl
 
-    def make_key(self, limit):
-        return f"movies:limit:{limit}"
+    def make_key(self, name, **params):
+        """Build a stable key such as 'stocks:limit=10:sector=Energy'."""
+        parts = [f"{k}={params[k]}" for k in sorted(params)]
+        return ":".join([name, *parts])
 
-    def get(self, limit):
-        """Return the cached response dictionary, or None."""
-        key = self.make_key(limit)
+    def get(self, key):
+        """Return the cached value, or None."""
         cached = self.client.get(key)
         if cached is None:
             logger.debug("Cache MISS: %s", key)
@@ -23,11 +27,11 @@ class MovieCache:
         logger.debug("Cache HIT: %s", key)
         return json.loads(cached)
 
-    def set(self, limit, response):
-        """Cache the response dictionary for 90 seconds."""
-        self.client.set(self.make_key(limit), json.dumps(response), ex=90)
+    def set(self, key, value):
+        """Cache a JSON-serializable value for ttl seconds."""
+        self.client.set(key, json.dumps(value), ex=self.ttl)
 
     def invalidate(self):
-        """Remove all cached movie retrievals."""
+        """Remove all cached entries (called whenever stored data changes)."""
         self.client.flushdb()
-        logger.debug("Invalidated movie cache")
+        logger.debug("Invalidated stock cache")
