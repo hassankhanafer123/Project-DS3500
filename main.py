@@ -5,14 +5,17 @@ from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
 
 from src import (
     HealthResponse,
+    PEComparison,
     PriceListResponse,
     RefreshReport,
     RefreshRequest,
+    SectorBargains,
     SectorCount,
+    SectorPE,
     StockCache,
     StockListResponse,
     StockRecord,
@@ -22,11 +25,17 @@ from src import (
     setup_logging,
 )
 from data_pipeline import (
+    build_pe_chart,
+    chart_to_png,
     clean_fundamentals,
     clean_prices,
+    compare_stock,
     fetch_fundamentals,
     fetch_prices,
+    filter_by_pe,
     get_sp500_constituents,
+    sector_bargains,
+    sector_pe_summary,
 )
 from data_pipeline.stock_cleaning import PRICE_COLUMNS, STOCK_COLUMNS
 from data_pipeline.yahoo import to_yahoo_symbol
@@ -196,4 +205,98 @@ def get_prices(
     response = {"data": records(df), "total_rows": len(df)}
     cache.set(key, response)
     logger.info("Retrieved prices: tickers=%s returned_rows=%d", tickers, len(df))
+    return response
+
+
+@app.get("/pe", response_model=StockListResponse)
+def get_pe_filter(
+    min_pe: Optional[float] = Query(default=None, ge=0),
+    max_pe: Optional[float] = Query(default=None, ge=0),
+    sector: Optional[str] = None,
+):
+    """Return stocks with P/E in [min_pe, max_pe], optionally in one sector, cheapest first."""
+    key = cache.make_key("pe", min_pe=min_pe, max_pe=max_pe, sector=sector)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    try:
+        df = filter_by_pe(storage.get_stocks(), min_pe, max_pe, sector)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    response = {"data": records(df), "total_rows": len(df)}
+    cache.set(key, response)
+    logger.info("P/E filter: sector=%s min=%s max=%s returned_rows=%d",
+                sector, min_pe, max_pe, len(df))
+    return response
+
+
+@app.get("/pe/sectors", response_model=list[SectorPE])
+def get_pe_sectors():
+    """Return the median P/E per sector, plus a row for the whole S&P 500."""
+    key = cache.make_key("pe_sectors")
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    summary = sector_pe_summary(storage.get_stocks())
+    response = records(summary)
+    cache.set(key, response)
+    logger.info("P/E sector summary: sectors=%d", len(summary) - 1)
+    return response
+
+
+@app.get("/pe/bargains", response_model=list[SectorBargains])
+def get_pe_bargains(sector: Optional[str] = None, top: int = Query(default=5, ge=1, le=50)):
+    """Return, per sector, the stocks furthest below that sector's median P/E."""
+    key = cache.make_key("pe_bargains", sector=sector, top=top)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    try:
+        df = sector_bargains(storage.get_stocks(), top, sector)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    response = [
+        {"sector": name, "sector_median_pe": group["sector_median_pe"].iloc[0],
+         "bargains": records(group[["ticker", "name", "pe", "premium_vs_sector_pct"]])}
+        for name, group in df.groupby("sector")
+    ]
+    cache.set(key, response)
+    logger.info("P/E bargains: sector=%s top=%d sectors=%d", sector, top, len(response))
+    return response
+
+
+@app.get("/pe/chart", response_class=Response,
+         responses={200: {"content": {"image/png": {}}}})
+def get_pe_chart(ticker: Optional[str] = None):
+    """Return a PNG box plot of P/E by sector; ?ticker= marks one stock on it."""
+    try:
+        fig = build_pe_chart(storage.get_stocks(), ticker)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    logger.info("P/E chart: ticker=%s", ticker)
+    return Response(content=chart_to_png(fig), media_type="image/png")
+
+
+@app.get("/pe/{ticker}", response_model=PEComparison)
+def get_pe_comparison(ticker: str):
+    """Compare one stock's P/E with its sector's median P/E."""
+    key = cache.make_key("pe_compare", ticker=to_yahoo_symbol(ticker))
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    try:
+        response = compare_stock(storage.get_stocks(), ticker)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    cache.set(key, response)
+    logger.info("P/E comparison: ticker=%s premium_vs_sector=%s%%",
+                response["ticker"], response["premium_vs_sector_pct"])
     return response

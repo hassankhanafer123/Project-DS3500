@@ -60,3 +60,31 @@ class RefreshReport(BaseModel):
     prices_stored: int
     fundamentals_report: dict[str, int]
     prices_report: dict[str, int]
+
+
+class SectorPE(BaseModel):
+    sector: str
+    stocks: int
+    median_pe: float
+
+
+class Bargain(BaseModel):
+    ticker: str
+    name: Optional[str] = None
+    pe: float
+    premium_vs_sector_pct: float
+
+
+class SectorBargains(BaseModel):
+    sector: str
+    sector_median_pe: float
+    bargains: list[Bargain]
+
+
+class PEComparison(BaseModel):
+    ticker: str
+    name: Optional[str] = None
+    sector: Optional[str] = None
+    pe: float
+    sector_median_pe: float
+    premium_vs_sector_pct: float
