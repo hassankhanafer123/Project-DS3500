@@ -74,6 +74,13 @@ python -m uvicorn main:app --reload
 | `GET /stocks/{ticker}` | one stock (404 if unknown) |
 | `GET /sectors` | sectors and stock counts |
 | `GET /prices?tickers=AAPL&tickers=MSFT&start=2026-01-01&end=2026-06-30` | daily prices |
+| `GET /pe?min_pe=10&max_pe=20&sector=Information Technology` | P/E filter, cheapest first (bounds inclusive) |
+| `GET /pe/sectors` | median P/E per sector, cheapest first, plus an `S&P 500` row |
+| `GET /pe/{ticker}` | one stock's P/E vs its sector's median P/E, as a +/- percent |
+| `GET /pe/bargains?sector=Energy&top=5` | per sector, the stocks furthest below that sector's median P/E (a P/E of 15 is cheap for tech but not for energy) |
+| `GET /pe/chart?ticker=NVDA` | PNG box plot of P/E by sector, cheapest on top, axis cut at 100 (the chart says how many are past it); `ticker` marks one stock |
+
+P/E = price ÷ earnings per share over the last 12 months. Stocks with zero or negative earnings have no P/E and are left out of every P/E result (24 of 503 today).
 
 Read responses are cached in FakeRedis for 5 minutes; any refresh or upload clears the cache.
 
