@@ -18,6 +18,7 @@ from data_pipeline import (
     get_sp500_constituents,
     save_data,
     setup_logging,
+    BENCHMARK,
 )
 from data_pipeline.yahoo import to_yahoo_symbol
 from src.storage import StockStorage
@@ -49,7 +50,8 @@ def main(argv=None):
     tickers = [to_yahoo_symbol(t) for t in tickers]
 
     stocks, stocks_report = clean_fundamentals(fetch_fundamentals(tickers, constituents))
-    prices, prices_report = clean_prices(fetch_prices(tickers, period=args.period))
+    prices, prices_report = clean_prices(
+        fetch_prices(list(dict.fromkeys([*tickers, BENCHMARK])), period=args.period))
     if stocks.empty and prices.empty:
         logger.error("Yahoo Finance returned no data.")
         return 1

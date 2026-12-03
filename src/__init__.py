@@ -10,6 +10,7 @@ from .models import (
     StockListResponse,
     StockRecord,
     UploadReport,
+    PortfolioPerformance,
 )
 from .middleware import log_requests
 from .storage import StockStorage

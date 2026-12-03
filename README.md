@@ -79,6 +79,8 @@ python -m uvicorn main:app --reload
 | `GET /pe/{ticker}` | one stock's P/E vs its sector's median P/E, as a +/- percent |
 | `GET /pe/bargains?sector=Energy&top=5` | per sector, the stocks furthest below that sector's median P/E (a P/E of 15 is cheap for tech but not for energy) |
 | `GET /pe/chart?ticker=NVDA` | PNG box plot of P/E by sector, cheapest on top, axis cut at 100 (the chart says how many are past it); `ticker` marks one stock |
+| `GET /portfolio?tickers=AAPL&tickers=MSFT&start=2026-01-01` | equal-weight, buy-and-hold return, volatility, and max drawdown vs SPY, with each holding's contribution |
+| `GET /portfolio/chart?tickers=AAPL&tickers=MSFT` | PNG of $10,000 in the portfolio vs SPY |
 
 P/E = price ÷ earnings per share over the last 12 months. Stocks with zero or negative earnings have no P/E and are left out of every P/E result (24 of 503 today).
 
