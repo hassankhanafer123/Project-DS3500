@@ -88,3 +88,27 @@ class PEComparison(BaseModel):
     pe: float
     sector_median_pe: float
     premium_vs_sector_pct: float
+
+class PortfolioHolding(BaseModel):
+    ticker: str
+    name: Optional[str] = None
+    sector: Optional[str] = None
+    start_weight_pct: float
+    end_weight_pct: float
+    return_pct: float
+    contribution_pct: float
+
+
+class PortfolioPerformance(BaseModel):
+    benchmark: str
+    start_date: str
+    end_date: str
+    trading_days: int
+    total_return_pct: float
+    benchmark_return_pct: float
+    excess_return_pct: float
+    volatility_pct: float
+    benchmark_volatility_pct: float
+    max_drawdown_pct: float
+    benchmark_max_drawdown_pct: float
+    holdings: list[PortfolioHolding]

@@ -21,6 +21,7 @@ from src import (
     StockRecord,
     StockStorage,
     UploadReport,
+    PortfolioPerformance,
     log_requests,
     setup_logging,
 )
@@ -36,6 +37,9 @@ from data_pipeline import (
     get_sp500_constituents,
     sector_bargains,
     sector_pe_summary,
+    BENCHMARK,
+    build_portfolio_chart,
+    portfolio_summary,
 )
 from data_pipeline.stock_cleaning import PRICE_COLUMNS, STOCK_COLUMNS
 from data_pipeline.yahoo import to_yahoo_symbol
@@ -102,7 +106,7 @@ def refresh_stocks(request: RefreshRequest):
     tickers = [to_yahoo_symbol(t) for t in tickers]
 
     fundamentals = fetch_fundamentals(tickers, constituents=constituents)
-    prices = fetch_prices(tickers, period=request.period)
+    prices = fetch_prices(list(dict.fromkeys([*tickers, BENCHMARK])), period=request.period)
     if fundamentals.empty and prices.empty:
         raise HTTPException(status_code=502, detail="Yahoo Finance returned no data for those tickers.")
 
@@ -300,3 +304,55 @@ def get_pe_comparison(ticker: str):
     logger.info("P/E comparison: ticker=%s premium_vs_sector=%s%%",
                 response["ticker"], response["premium_vs_sector_pct"])
     return response
+
+
+# --- Mock portfolio (Braden) ---
+
+@app.get("/portfolio", response_model=PortfolioPerformance)
+def get_portfolio(
+    tickers: list[str] = Query(...),
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+):
+    """Equal-weight, buy-and-hold performance of the chosen stocks against SPY."""
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be on or before end.")
+    # equal weight, so ticker order doesn't change the answer
+    key = cache.make_key("portfolio", tickers=",".join(sorted({to_yahoo_symbol(t) for t in tickers})),
+                         start=start, end=end)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    try:
+        prices = storage.get_prices(tickers=[*tickers, BENCHMARK], start=start, end=end)
+        response = portfolio_summary(prices, storage.get_stocks(), tickers)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    cache.set(key, response)
+    logger.info("Portfolio: holdings=%d return=%s%% %s=%s%%", len(response["holdings"]),
+                response["total_return_pct"], BENCHMARK, response["benchmark_return_pct"])
+    return response
+
+
+@app.get("/portfolio/chart", response_class=Response,
+         responses={200: {"content": {"image/png": {}}}})
+def get_portfolio_chart(
+    tickers: list[str] = Query(...),
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+):
+    """Return a PNG of $10,000 in the portfolio against SPY."""
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be on or before end.")
+    try:
+        prices = storage.get_prices(tickers=[*tickers, BENCHMARK], start=start, end=end)
+        fig = build_portfolio_chart(prices, storage.get_stocks(), tickers)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    logger.info("Portfolio chart: tickers=%s", tickers)
+    return Response(content=chart_to_png(fig), media_type="image/png")

@@ -7,3 +7,5 @@ from .pe_multiples import compare_stock, filter_by_pe, sector_bargains, sector_p
 from .stock_cleaning import clean_fundamentals, clean_prices, clean_tickers
 from .utils import setup_logging, validate_input
 from .yahoo import fetch_fundamentals, fetch_prices, get_sp500_constituents
+from .portfolio import BENCHMARK, portfolio_growth, portfolio_summary, resolve_holdings
+from .portfolio_chart import build_portfolio_chart
