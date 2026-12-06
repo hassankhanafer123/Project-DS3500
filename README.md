@@ -88,6 +88,16 @@ Read responses are cached in FakeRedis for 5 minutes; any refresh or upload clea
 
 Then open http://127.0.0.1:8000/docs.
 
+## Run the UI
+
+A Streamlit app (`app.py`) puts every endpoint behind dropdowns, sliders, and interactive charts, with a plain-English explanation of each result. Keep the API running, then in a second terminal:
+
+```bash
+python -m streamlit run app.py
+```
+
+It opens at http://localhost:8501. The sidebar has five sections: P/E multiples, Mock portfolio, Stock prices, Browse stocks, and Data & status (health, refresh, CSV upload). Set `API_URL` if the API isn't at `http://127.0.0.1:8000`.
+
 ## Run the tests
 
 ```bash
