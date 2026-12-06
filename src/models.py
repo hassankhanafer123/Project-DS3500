@@ -68,19 +68,6 @@ class SectorPE(BaseModel):
     median_pe: float
 
 
-class Bargain(BaseModel):
-    ticker: str
-    name: Optional[str] = None
-    pe: float
-    premium_vs_sector_pct: float
-
-
-class SectorBargains(BaseModel):
-    sector: str
-    sector_median_pe: float
-    bargains: list[Bargain]
-
-
 class PEComparison(BaseModel):
     ticker: str
     name: Optional[str] = None

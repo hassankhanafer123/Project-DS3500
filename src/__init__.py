@@ -4,7 +4,6 @@ from .models import (
     PriceListResponse,
     RefreshReport,
     RefreshRequest,
-    SectorBargains,
     SectorCount,
     SectorPE,
     StockListResponse,
