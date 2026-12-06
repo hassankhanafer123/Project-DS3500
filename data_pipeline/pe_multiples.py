@@ -85,29 +85,3 @@ def compare_stock(stocks, ticker):
         # + means more expensive than the typical stock in its sector, - means cheaper
         "premium_vs_sector_pct": round((pe / sector_median - 1) * 100, 2),
     }
-
-
-def sector_bargains(stocks, top=5, sector=None):
-    """Return the top stocks furthest below their sector's median P/E, per sector.
-
-    A P/E of 15 is cheap for tech but expensive for energy, so each stock is
-    measured against its own sector. Raises LookupError for an unknown sector.
-    """
-    df = with_pe(stocks).copy()
-    if sector is not None and sector not in set(df["sector"]):
-        logger.error("Sector not found: %s", sector)
-        raise LookupError(f"Sector not found: {sector}")
-
-    df["sector_median_pe"] = df.groupby("sector")[PE].transform("median")
-    df["premium_vs_sector_pct"] = (df[PE] / df["sector_median_pe"] - 1) * 100
-    df = df[df["premium_vs_sector_pct"] < 0]
-    if sector is not None:
-        df = df[df["sector"] == sector]
-
-    df = (df.sort_values(["sector", "premium_vs_sector_pct"])
-            .groupby("sector")
-            .head(top)
-            .rename(columns={PE: "pe"}))
-    logger.debug("Sector bargains: sector=%s top=%d -> %d rows", sector, top, len(df))
-    return df[["sector", "sector_median_pe", "ticker", "name", "pe",
-               "premium_vs_sector_pct"]].round(2).reset_index(drop=True)

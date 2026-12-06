@@ -13,7 +13,6 @@ from src import (
     PriceListResponse,
     RefreshReport,
     RefreshRequest,
-    SectorBargains,
     SectorCount,
     SectorPE,
     StockCache,
@@ -35,7 +34,6 @@ from data_pipeline import (
     fetch_prices,
     filter_by_pe,
     get_sp500_constituents,
-    sector_bargains,
     sector_pe_summary,
     BENCHMARK,
     build_portfolio_chart,
@@ -247,28 +245,6 @@ def get_pe_sectors():
     response = records(summary)
     cache.set(key, response)
     logger.info("P/E sector summary: sectors=%d", len(summary) - 1)
-    return response
-
-
-@app.get("/pe/bargains", response_model=list[SectorBargains])
-def get_pe_bargains(sector: Optional[str] = None, top: int = Query(default=5, ge=1, le=50)):
-    """Return, per sector, the stocks furthest below that sector's median P/E."""
-    key = cache.make_key("pe_bargains", sector=sector, top=top)
-    cached = cache.get(key)
-    if cached is not None:
-        return cached
-
-    try:
-        df = sector_bargains(storage.get_stocks(), top, sector)
-    except LookupError as error:
-        raise HTTPException(status_code=404, detail=str(error))
-    response = [
-        {"sector": name, "sector_median_pe": group["sector_median_pe"].iloc[0],
-         "bargains": records(group[["ticker", "name", "pe", "premium_vs_sector_pct"]])}
-        for name, group in df.groupby("sector")
-    ]
-    cache.set(key, response)
-    logger.info("P/E bargains: sector=%s top=%d sectors=%d", sector, top, len(response))
     return response
 
 
