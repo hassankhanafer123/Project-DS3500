@@ -38,6 +38,7 @@ from data_pipeline import (
     BENCHMARK,
     build_portfolio_chart,
     portfolio_summary,
+    portfolio_growth,
 )
 from data_pipeline.stock_cleaning import PRICE_COLUMNS, STOCK_COLUMNS
 from data_pipeline.yahoo import to_yahoo_symbol
