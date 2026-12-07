@@ -189,6 +189,127 @@ def get_sectors():
     return response
 
 
+@app.get("/sector-performance")
+def get_sector_performance(
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+):
+    """Compare equal-weighted sector portfolios against SPY."""
+
+    if start and end and start > end:
+        raise HTTPException(
+            status_code=400,
+            detail="start must be on or before end."
+        )
+
+    key = cache.make_key(
+        "sector_performance",
+        start=start,
+        end=end
+    )
+
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    stocks = storage.get_stocks()
+
+    if stocks.empty:
+        raise HTTPException(
+            status_code=404,
+            detail="No stocks are stored."
+        )
+
+    tickers = stocks["ticker"].dropna().unique().tolist()
+
+    prices = storage.get_prices(
+        tickers=[*tickers, BENCHMARK],
+        start=start,
+        end=end
+    )
+
+    if prices.empty:
+        raise HTTPException(
+            status_code=404,
+            detail="No price data available."
+        )
+
+    if BENCHMARK not in prices["ticker"].unique():
+        raise HTTPException(
+            status_code=404,
+            detail="SPY benchmark prices are unavailable."
+        )
+
+    available = set(prices["ticker"].unique())
+    sector_results = []
+
+    for sector, group in stocks.groupby("sector"):
+        sector_tickers = [
+            ticker for ticker in group["ticker"].tolist()
+            if ticker in available
+        ]
+
+        if not sector_tickers:
+            continue
+
+        sector_prices = prices[
+            prices["ticker"].isin([*sector_tickers, BENCHMARK])
+        ]
+
+        try:
+            growth = portfolio_growth(
+                sector_prices,
+                sector_tickers
+            )
+        except (LookupError, ValueError):
+            continue
+
+        sector_return = (
+            growth["portfolio"].iloc[-1]
+            / growth["portfolio"].iloc[0] - 1
+        ) * 100
+
+        benchmark_return = (
+            growth["benchmark"].iloc[-1]
+            / growth["benchmark"].iloc[0] - 1
+        ) * 100
+
+        sector_results.append({
+            "sector": sector,
+            "stock_count": len(sector_tickers),
+            "return_pct": round(float(sector_return), 2),
+            "benchmark_return_pct": round(
+                float(benchmark_return), 2
+            ),
+            "excess_return_pct": round(
+                float(sector_return - benchmark_return), 2
+            ),
+            "start_date": str(growth.index[0]),
+            "end_date": str(growth.index[-1]),
+        })
+
+    if not sector_results:
+        raise HTTPException(
+            status_code=404,
+            detail="No sectors have sufficient price history."
+        )
+
+    sector_results.sort(
+        key=lambda x: x["excess_return_pct"],
+        reverse=True
+    )
+
+    response = {
+        "benchmark": BENCHMARK,
+        "sectors": sector_results,
+    }
+
+    cache.set(key, response)
+
+    return response
+
+
+
 @app.get("/prices", response_model=PriceListResponse)
 def get_prices(
     tickers: list[str] = Query(default=[]),
