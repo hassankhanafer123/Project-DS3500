@@ -129,7 +129,7 @@ all_stocks["market_cap_b"] = all_stocks["market_cap"] / 1e9
 
 st.sidebar.title("S&P 500 Explorer")
 page = st.sidebar.radio("Section", ["P/E multiples", "Mock portfolio", "Stock prices",
-                                    "Browse stocks", "Data & status"])
+                                    "Browse stocks", "Data & status", "Sector vs. S&P 500"])
 st.sidebar.divider()
 if health_status == 200:
     st.sidebar.success(f"API online · v{health.get('version')}")
@@ -743,7 +743,7 @@ def page_sector_performance():
         id_vars=["sector"],
         value_vars=["return_pct", "benchmark_return_pct"],
         var_name="series",
-        value_name="return_pct"
+        value_name="value"
     )
 
     chart_data["series"] = chart_data["series"].map({
@@ -752,7 +752,7 @@ def page_sector_performance():
     })
 
     chart = alt.Chart(chart_data).mark_bar().encode(
-        x=alt.X("return_pct:Q", title="Return (%)"),
+        x=alt.X("value:Q", title="Return (%)"),
         y=alt.Y("sector:N", sort="-x", title=None),
         color=alt.Color(
             "series:N",
@@ -767,7 +767,7 @@ def page_sector_performance():
             alt.Tooltip("sector:N", title="Sector"),
             alt.Tooltip("series:N", title="Comparison"),
             alt.Tooltip(
-                "return_pct:Q",
+                "value:Q",
                 title="Return (%)",
                 format="+.2f"
             )
