@@ -129,7 +129,7 @@ all_stocks["market_cap_b"] = all_stocks["market_cap"] / 1e9
 
 st.sidebar.title("S&P 500 Explorer")
 page = st.sidebar.radio("Section", ["P/E multiples", "Mock portfolio", "Stock prices",
-                                    "Browse stocks", "Data & status"])
+                                    "Browse stocks", "Data & status", "Sector vs. S&P 500"])
 st.sidebar.divider()
 if health_status == 200:
     st.sidebar.success(f"API online · v{health.get('version')}")
