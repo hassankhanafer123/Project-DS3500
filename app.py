@@ -678,7 +678,148 @@ def show_cleaning(title, report):
     st.dataframe(pd.DataFrame(list(report.items()), columns=["Step", "Rows"]),
                  hide_index=True)
 
+def page_sector_performance():
+    st.title("Sector vs. S&P 500")
+
+    st.markdown(
+        "Compare the performance of S&P 500 sectors against SPY. "
+        "Each sector is an equal-weighted buy-and-hold portfolio "
+        "of its available constituent stocks."
+    )
+
+    endpoint("`GET /sector-performance`")
+
+    start, end = date_range_input(
+        "Date range",
+        date.today() - timedelta(days=365),
+        date.today(),
+        key="sector_dates"
+    )
+
+    if start is None:
+        st.info("Select a complete date range.")
+        return
+
+    status, result = fetch(
+        "/sector-performance",
+        {"start": str(start), "end": str(end)}
+    )
+
+    if status != 200:
+        show_error(status, result)
+        return
+
+    sectors = pd.DataFrame(result["sectors"])
+
+    if sectors.empty:
+        st.info("No sector data available.")
+        return
+
+    best = sectors.iloc[0]
+    worst = sectors.iloc[-1]
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric(
+        "Best performing sector",
+        best["sector"],
+        f"{best['excess_return_pct']:+.2f} pts vs SPY"
+    )
+
+    c2.metric(
+        "Worst performing sector",
+        worst["sector"],
+        f"{worst['excess_return_pct']:+.2f} pts vs SPY"
+    )
+
+    c3.metric(
+        "Sectors analyzed",
+        len(sectors)
+    )
+
+    st.subheader("Sector Returns vs. S&P 500")
+
+    chart_data = sectors.melt(
+        id_vars=["sector"],
+        value_vars=["return_pct", "benchmark_return_pct"],
+        var_name="series",
+        value_name="return_pct"
+    )
+
+    chart_data["series"] = chart_data["series"].map({
+        "return_pct": "Sector",
+        "benchmark_return_pct": "S&P 500 (SPY)"
+    })
+
+    chart = alt.Chart(chart_data).mark_bar().encode(
+        x=alt.X("return_pct:Q", title="Return (%)"),
+        y=alt.Y("sector:N", sort="-x", title=None),
+        color=alt.Color(
+            "series:N",
+            scale=alt.Scale(
+                domain=["Sector", "S&P 500 (SPY)"],
+                range=[CHEAP, "#64748b"]
+            ),
+            title=None
+        ),
+        yOffset="series:N",
+        tooltip=[
+            alt.Tooltip("sector:N", title="Sector"),
+            alt.Tooltip("series:N", title="Comparison"),
+            alt.Tooltip(
+                "return_pct:Q",
+                title="Return (%)",
+                format="+.2f"
+            )
+        ]
+    )
+
+    st.altair_chart(
+        chart.properties(height=alt.Step(45)),
+        width="stretch"
+    )
+
+    st.subheader("Sector Performance Summary")
+
+    st.dataframe(
+        sectors[
+            [
+                "sector",
+                "stock_count",
+                "return_pct",
+                "benchmark_return_pct",
+                "excess_return_pct",
+                "start_date",
+                "end_date"
+            ]
+        ].rename(columns={
+            "sector": "Sector",
+            "stock_count": "Stocks",
+            "return_pct": "Sector Return (%)",
+            "benchmark_return_pct": "SPY Return (%)",
+            "excess_return_pct": "Difference (pts)",
+            "start_date": "Start Date",
+            "end_date": "End Date"
+        }),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Sector Return (%)":
+                st.column_config.NumberColumn(format="%+.2f%%"),
+            "SPY Return (%)":
+                st.column_config.NumberColumn(format="%+.2f%%"),
+            "Difference (pts)":
+                st.column_config.NumberColumn(format="%+.2f")
+        }
+    )
+
+    st.caption(
+        "Positive differences indicate sector outperformance. "
+        "Negative differences indicate underperformance. "
+        "Returns are equal-weighted and include dividends."
+    )
+
 
 PAGES = {"P/E multiples": page_pe, "Mock portfolio": page_portfolio, "Stock prices": page_prices,
-         "Browse stocks": page_browse, "Data & status": page_data}
+         "Browse stocks": page_browse, "Data & status": page_data, "Sector vs. S&P 500": page_sector_performance,}
 PAGES[page]()
