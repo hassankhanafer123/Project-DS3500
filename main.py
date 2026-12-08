@@ -42,11 +42,13 @@ from data_pipeline import (
 )
 from data_pipeline.stock_cleaning import PRICE_COLUMNS, STOCK_COLUMNS
 from data_pipeline.yahoo import to_yahoo_symbol
+from src.momentum_api import router as momentum_router
 
 setup_logging(verbose=True)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="S&P 500 Stock Analysis API", version="2.0.0")
+app.include_router(momentum_router)  # momentum slicing
 app.middleware("http")(log_requests)
 storage = StockStorage()
 cache = StockCache()
