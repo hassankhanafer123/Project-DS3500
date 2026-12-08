@@ -26,7 +26,13 @@ LOOKBACKS = {  # label -> (lookback trading days, skip trading days, phrase for 
 BACKTESTS = {"Off": 0, "1 month ago": 21, "3 months ago": 63, "6 months ago": 126}
 SLICE_NAMES = {2: "half", 3: "third", 4: "quarter", 5: "fifth", 6: "sixth",
                7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth"}
-GREEN, GREY, RED = "#1a7f37", "#6e7781", "#cf222e"
+# Diverging red (weakest) -> gray -> blue (strongest), one set per Streamlit theme.
+# Red/blue instead of red/green so colorblind readers can tell the ends apart; every
+# adjacent pair was checked for color-vision-deficiency separation against its background.
+BUCKET_STOPS = {
+    "light": ["#b0172e", "#ee6a3a", "#a3a3a3", "#3a8fd9", "#2149a8"],
+    "dark": ["#f53d6a", "#c99018", "#6c6c6c", "#1fa2de", "#8a72ff"],
+}
 
 
 def fetch_momentum(api_url: str, params: dict):
@@ -51,13 +57,22 @@ def fetch_momentum(api_url: str, params: dict):
     return body, None, 200, seconds
 
 
+def _theme() -> str:
+    try:
+        return "dark" if st.context.theme.type == "dark" else "light"
+    except AttributeError:  # older Streamlit without st.context.theme
+        return "light"
+
+
 def _bucket_colors(n: int) -> list[str]:
-    """n colors running from red (weakest bucket) through grey to green (strongest)."""
-    stops = [tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in (RED, GREY, GREEN)]
+    """n colors from the theme's diverging stops: B1 = red end, Bn = blue end."""
+    stops = [tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in BUCKET_STOPS[_theme()]]
     colors = []
     for i in range(n):
-        t = i / (n - 1) if n > 1 else 1.0
-        a, b, f = (stops[0], stops[1], t * 2) if t <= 0.5 else (stops[1], stops[2], (t - 0.5) * 2)
+        pos = i / (n - 1) * (len(stops) - 1) if n > 1 else len(stops) - 1
+        lo = min(int(pos), len(stops) - 2)
+        f = pos - lo
+        a, b = stops[lo], stops[lo + 1]
         colors.append("#" + "".join(f"{round(x + (y - x) * f):02x}" for x, y in zip(a, b)))
     return colors
 
@@ -118,7 +133,8 @@ def render_momentum(api_url: str = DEFAULT_API_URL) -> None:
     buckets = pd.DataFrame(data["buckets"])
     buckets["name"] = "B" + buckets["bucket"].astype(str)
     order = [f"B{i}" for i in range(1, n_buckets + 1)]
-    palette = alt.Scale(domain=order, range=_bucket_colors(n_buckets))
+    colors = _bucket_colors(n_buckets)
+    palette = alt.Scale(domain=order, range=colors)
     top_avg, bottom_avg = buckets["avg_momentum"].iloc[-1], buckets["avg_momentum"].iloc[0]
 
     part = SLICE_NAMES.get(n_buckets, "bucket")
@@ -165,7 +181,7 @@ def render_momentum(api_url: str = DEFAULT_API_URL) -> None:
                 y=alt.Y("ticker:N", sort="-x", title=None, axis=alt.Axis(labelOverlap=False)),
                 color=alt.Color(
                     "group:N",
-                    scale=alt.Scale(domain=["Leader", "Laggard"], range=[GREEN, RED]),
+                    scale=alt.Scale(domain=["Leader", "Laggard"], range=[colors[-1], colors[0]]),
                     legend=alt.Legend(title=None, orient="bottom"),
                 ),
                 tooltip=[
@@ -185,17 +201,39 @@ def render_momentum(api_url: str = DEFAULT_API_URL) -> None:
         paths = pd.DataFrame(backtest["paths"])
         paths["date"] = pd.to_datetime(paths["date"])
         paths["name"] = "B" + paths["bucket"].astype(str)
+        weeks = 1 if backtest["holding"] <= 21 else 2 if backtest["holding"] <= 63 else 4
+        text_color = "#fafafa" if _theme() == "dark" else "#31333f"
+        base = alt.Chart(paths).encode(
+            x=alt.X("date:T", title=None,
+                    axis=alt.Axis(format="%b %-d", labelAngle=0, tickCount={"interval": "week", "step": weeks})),
+            y=alt.Y("value:Q", title="Value of $100 invested", scale=alt.Scale(zero=False, nice=False, padding=12)),
+            color=alt.Color("name:N", scale=palette, sort=order, legend=alt.Legend(title="Bucket", orient="bottom", direction="horizontal")),
+        )
+        lines = base.mark_line(strokeWidth=2)
+        # name each line at its right end so identity never rests on color alone;
+        # labels are nudged apart when lines finish close together
+        last = paths.sort_values("date").groupby("name").tail(1).sort_values("value").reset_index(drop=True)
+        span = paths["value"].max() - paths["value"].min()
+        gap = max(span, 1) / 16
+        last["label_y"] = last["value"]
+        for i in range(1, len(last)):
+            last.loc[i, "label_y"] = max(last.loc[i, "value"], last.loc[i - 1, "label_y"] + gap)
+        end_dots = alt.Chart(last).mark_point(filled=True, size=40, opacity=1).encode(
+            x="date:T", y="value:Q", color=alt.Color("name:N", scale=palette, sort=order, legend=None))
+        end_labels = alt.Chart(last).mark_text(align="left", dx=8, fontSize=12, fontWeight="bold").encode(
+            x="date:T", y="label_y:Q", text="name:N", color=alt.value(text_color))
+        # crosshair: hovering anywhere shows every bucket's value on that date
+        hover = alt.selection_point(fields=["date"], nearest=True, on="pointerover", empty=False, clear="pointerout")
+        rule = alt.Chart(paths).transform_pivot("name", value="value", groupby=["date"]).mark_rule(
+            color="gray", strokeWidth=1).encode(
+            x="date:T",
+            opacity=alt.condition(hover, alt.value(0.6), alt.value(0)),
+            tooltip=[alt.Tooltip("date:T", title="Date", format="%b %-d, %Y")]
+            + [alt.Tooltip(f"{name}:Q", title=name, format="$.2f") for name in reversed(order)],
+        ).add_params(hover)
         st.altair_chart(
-            alt.Chart(paths).mark_line(strokeWidth=2.5).encode(
-                x=alt.X("date:T", title=None),
-                y=alt.Y("value:Q", title="Value of $100 invested", scale=alt.Scale(zero=False)),
-                color=alt.Color("name:N", scale=palette, legend=alt.Legend(title="Bucket")),
-                tooltip=[
-                    alt.Tooltip("date:T", title="Date"),
-                    alt.Tooltip("name:N", title="Bucket"),
-                    alt.Tooltip("value:Q", title="Value", format="$.2f"),
-                ],
-            ).properties(height=340)
+            alt.layer(lines, rule, end_dots, end_labels).properties(height=400, padding={"right": 30}),
+            use_container_width=True,
         )
         spread = backtest["spread"]
         verdict = ("past winners kept winning" if spread is not None and spread > 0
