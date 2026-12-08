@@ -2,7 +2,7 @@
 Streamlit section for momentum slicing (feature 1 in the README).
 Owner: Neel Gupta, branch feature/momentum
 
-pages/Momentum_slicing.py calls render_momentum(); Streamlit lists that page in the sidebar.
+app.py calls render_momentum() for the "Momentum slicing" sidebar section.
 """
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ def render_momentum(api_url: str = DEFAULT_API_URL) -> None:
         st.altair_chart(
             alt.Chart(movers).mark_bar().encode(
                 x=alt.X("momentum:Q", title="Return over the lookback", axis=alt.Axis(format="%")),
-                y=alt.Y("ticker:N", sort="-x", title=None),
+                y=alt.Y("ticker:N", sort="-x", title=None, axis=alt.Axis(labelOverlap=False)),
                 color=alt.Color(
                     "group:N",
                     scale=alt.Scale(domain=["Leader", "Laggard"], range=[GREEN, RED]),
@@ -174,7 +174,7 @@ def render_momentum(api_url: str = DEFAULT_API_URL) -> None:
                     alt.Tooltip("bucket:Q", title="Bucket"),
                     alt.Tooltip("rank:Q", title="Rank"),
                 ],
-            ).properties(height=max(320, 16 * len(movers)))
+            ).properties(height=max(320, 22 * len(movers)))
         )
 
     st.markdown("**Did past winners keep winning?**")

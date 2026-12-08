@@ -14,10 +14,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from data_pipeline.portfolio import BENCHMARK
+
 _HERE = Path(__file__).resolve().parent
 REPO_ROOT = _HERE.parent if _HERE.name == "src" else _HERE
 DEFAULT_DB_PATH = str(REPO_ROOT / "data" / "stocks.db")  # the STOCKS_DB_PATH environment variable overrides this
-PRICE_QUERY = "SELECT ticker, date, close FROM prices"
+# SPY is stored in prices as the portfolio benchmark; it is an ETF, not an S&P 500 stock, so it is never ranked
+PRICE_QUERY = "SELECT ticker, date, close FROM prices WHERE ticker != ?"
 LOAD_HINT = "Run `python pipeline.py -p 2y` to download two years of prices."
 
 _READ_ERRORS = (sqlite3.Error, getattr(pd.errors, "DatabaseError", sqlite3.Error), KeyError, ValueError)
@@ -50,7 +53,7 @@ def load_prices(db_path: str | None = None) -> pd.DataFrame:
         raise PriceDataError(f"No database at {db_path}. {LOAD_HINT}")
     try:
         with closing(sqlite3.connect(db_path)) as conn:
-            rows = pd.read_sql_query(PRICE_QUERY, conn)
+            rows = pd.read_sql_query(PRICE_QUERY, conn, params=(BENCHMARK,))
         rows["date"] = _to_dates(rows["date"])
         prices = rows.pivot_table(index="date", columns="ticker", values="close", aggfunc="last")
     except _READ_ERRORS as exc:

@@ -14,6 +14,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from momentum_tab import render_momentum
+
 API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000")
 INDEX_NAME = "S&P 500"
 BENCHMARK = "SPY"
@@ -129,7 +131,8 @@ all_stocks["market_cap_b"] = all_stocks["market_cap"] / 1e9
 
 st.sidebar.title("S&P 500 Explorer")
 page = st.sidebar.radio("Section", ["P/E multiples", "Mock portfolio", "Stock prices",
-                                    "Browse stocks", "Data & status", "Sector vs. S&P 500"])
+                                    "Browse stocks", "Data & status", "Sector vs. S&P 500",
+                                    "Momentum slicing"])
 st.sidebar.divider()
 if health_status == 200:
     st.sidebar.success(f"API online · v{health.get('version')}")
@@ -821,5 +824,6 @@ def page_sector_performance():
 
 
 PAGES = {"P/E multiples": page_pe, "Mock portfolio": page_portfolio, "Stock prices": page_prices,
-         "Browse stocks": page_browse, "Data & status": page_data, "Sector vs. S&P 500": page_sector_performance,}
+         "Browse stocks": page_browse, "Data & status": page_data, "Sector vs. S&P 500": page_sector_performance,
+         "Momentum slicing": lambda: render_momentum(API_URL)}
 PAGES[page]()

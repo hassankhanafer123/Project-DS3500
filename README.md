@@ -105,7 +105,7 @@ The response has each bucket's count, average, median, min and max return, the l
 
 Caching follows the rest of the API: responses are cached for 5 minutes under a key made of every parameter, and the price matrix is cached too, so new parameter combinations skip SQLite. Every request checks the last-modified stamp of `data/stocks.db`, so a refresh or upload clears the momentum cache immediately.
 
-In the UI, Momentum slicing is its own page in the sidebar; Streamlit lists files in `pages/` automatically, so `app.py` didn't need changes. The page is `pages/Momentum_slicing.py`, drawn by `momentum_tab.py`.
+In the UI, Momentum slicing is a section in the sidebar next to the others; `app.py` calls `render_momentum()` from `momentum_tab.py`, which draws it.
 
 Code: `src/momentum.py` (pandas analysis), `src/momentum_data.py` (reads `prices`), `src/momentum_api.py` (endpoint and cache). Tests: `tests/test_momentum.py`, 15 tests covering the formula, the skip window, equal buckets with ties, missing prices, no look-ahead in the backtest, JSON-safe output, the recorded fixture prices, cache hits and misses, cache clearing on new data, TTL expiry, and the 422 / 400 / 503 responses.
 
@@ -119,7 +119,7 @@ A Streamlit app (`app.py`) puts every endpoint behind dropdowns, sliders, and in
 python -m streamlit run app.py
 ```
 
-It opens at http://localhost:8501. The sidebar has five sections: P/E multiples, Mock portfolio, Stock prices, Browse stocks, and Data & status (health, refresh, CSV upload). Set `API_URL` if the API isn't at `http://127.0.0.1:8000`. Momentum slicing has its own page in the sidebar.
+It opens at http://localhost:8501. The sidebar has seven sections: P/E multiples, Mock portfolio, Stock prices, Browse stocks, Data & status (health, refresh, CSV upload), Sector vs. S&P 500, and Momentum slicing. Set `API_URL` if the API isn't at `http://127.0.0.1:8000`.
 
 ## Run the tests
 
