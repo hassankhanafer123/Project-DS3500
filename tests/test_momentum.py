@@ -209,3 +209,15 @@ def test_cache_entries_expire_after_the_ttl():
     assert cache.get("key") == "value"
     now[0] = 301
     assert cache.get("key") is None
+
+
+def test_benchmark_etf_is_not_ranked(tmp_path):
+    """SPY sits in the prices table as the portfolio benchmark, but it is not an S&P 500 stock."""
+    days = pd.bdate_range("2026-01-01", periods=30)
+    rows = pd.DataFrame(
+        [{"ticker": t, "date": d.date().isoformat(), "close": 100.0 + i} for t in ("AAA", "SPY") for i, d in enumerate(days)]
+    )
+    db = tmp_path / "with_spy.db"
+    with closing(sqlite3.connect(db)) as conn:
+        rows.to_sql("prices", conn, index=False)
+    assert list(momentum_data.load_prices(str(db)).columns) == ["AAA"]
